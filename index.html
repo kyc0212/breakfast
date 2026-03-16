@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>古早味早餐店 - 點餐系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #fdfaf6; }
+        .modal-active { overflow: hidden; }
+        .animate-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="hide-scrollbar">
+    <div id="app"></div>
+
+    <script>
+        // 店家基本資訊
+        const SHOP_NAME = "古早味早餐店";
+        const SHOP_ID = "shop_breakfast";
+        
+        // 初始菜單數據 (12個品項)
+        const DEFAULT_MENU = [
+            { id: 1, name: '招牌手工蛋餅', price: 35, category: '蛋餅類', image: 'https://images.unsplash.com/photo-1598103442097-8b74394b95c6?w=500', desc: '手工現擀餅皮，外酥內 Q，充滿麵香。' },
+            { id: 2, name: '培根起司蛋餅', price: 50, category: '蛋餅類', image: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?w=500', desc: '鹹香培根搭配濃郁融化起司。' },
+            { id: 3, name: '古早味飯糰', price: 45, category: '米食', image: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=500', desc: '飽滿糯米包裹酥脆老油條、菜脯與肉鬆。' },
+            { id: 4, name: '港式蘿蔔糕', price: 40, category: '煎物', image: 'https://images.unsplash.com/photo-1589112106035-4309e3e3164a?w=500', desc: '表皮煎至金黃焦香，口感綿密。' },
+            { id: 5, name: '原味肉鬆蛋吐司', price: 40, category: '吐司', image: 'https://images.unsplash.com/photo-1525351484163-7529414344d8?w=500', desc: '經典台式早餐，肉鬆、嫩蛋與微甜抹醬。' },
+            { id: 6, name: '高麗菜煎餃', price: 60, category: '煎物', image: 'https://images.unsplash.com/photo-1541696432-82c6da8ce7bf?w=500', desc: '一份 10 顆，底部酥脆噴汁。' },
+            { id: 7, name: '黑胡椒鐵板麵', price: 65, category: '麵食', image: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=500', desc: '香氣逼人的胡椒醬，附一顆半熟蛋。' },
+            { id: 8, name: '無糖熱豆漿', price: 25, category: '飲品', image: 'https://images.unsplash.com/photo-1629450841261-26798f092004?w=500', desc: '每日現磨黃豆，濃純香滑。' },
+            { id: 9, name: '古早味奶茶', price: 25, category: '飲品', image: 'https://images.unsplash.com/photo-1544787210-2211d7c309c7?w=500', desc: '記憶中的經典味道。' },
+            { id: 10, name: '鹹豆漿加蛋', price: 45, category: '熱食', image: 'https://images.unsplash.com/photo-1526318896980-cf78c088247c?w=500', desc: '豐富配料：蝦米、油條、蔥花與蔥蛋。' },
+            { id: 11, name: '九層塔蛋餅', price: 45, category: '蛋餅類', image: 'https://images.unsplash.com/photo-1604152135912-04a002e7a089?w=500', desc: '濃郁塔香，老饕必點。' },
+            { id: 12, name: '厚切雞腿堡', price: 85, category: '漢堡', image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500', desc: '酥脆多汁的大份量雞腿排。' }
+        ];
+
+        // 嘗試從管理後台獲取更新後的菜單
+        const storedMenu = JSON.parse(localStorage.getItem(`${SHOP_ID}_menu`));
+        const MENU_DATA = storedMenu || DEFAULT_MENU;
+
+        let state = {
+            cart: [],
+            activeItem: null, // 當前點擊進去的單品詳情
+            showCheckout: false,
+            tableNumber: new URLSearchParams(window.location.search).get('table') || 'A-01'
+        };
+
+        // --- 核心渲染 ---
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = `
+                <div class="max-w-md mx-auto min-h-screen pb-32">
+                    <!-- Header -->
+                    <header class="p-6 bg-white/90 backdrop-blur-md sticky top-0 z-30 border-b border-orange-100 flex justify-between items-center">
+                        <div>
+                            <h1 class="text-2xl font-black text-red-700 tracking-tight">${SHOP_NAME}</h1>
+                            <p class="text-[11px] font-bold text-orange-500 bg-orange-50 px-2 py-0.5 rounded-full inline-block mt-1">內用：${state.tableNumber} 桌</p>
+                        </div>
+                        <div class="w-10 h-10 bg-red-700 text-white rounded-2xl flex items-center justify-center shadow-lg"><i data-lucide="store" size="20"></i></div>
+                    </header>
+
+                    <!-- Menu Categories -->
+                    <div class="p-4 space-y-8 mt-2">
+                        ${[...new Set(MENU_DATA.map(i => i.category))].map(cat => `
+                            <section>
+                                <h2 class="text-xl font-black text-gray-800 mb-4 flex items-center">
+                                    <span class="w-1.5 h-6 bg-red-600 rounded-full mr-3"></span>${cat}
+                                </h2>
+                                <div class="grid grid-cols-1 gap-4">
+                                    ${MENU_DATA.filter(i => i.category === cat).map(item => `
+                                        <div onclick="openItem(${item.id})" class="bg-white p-3 rounded-[2rem] flex items-center border border-gray-100 shadow-sm active:scale-95 transition-transform cursor-pointer">
+                                            <div class="relative">
+                                                <img src="${item.image}" class="w-24 h-24 object-cover rounded-3xl shadow-md">
+                                                <div class="absolute -bottom-1 -right-1 bg-red-600 text-white p-1.5 rounded-xl"><i data-lucide="plus" size="14"></i></div>
+                                            </div>
+                                            <div class="ml-5 flex-1">
+                                                <h3 class="font-bold text-gray-800 text-lg">${item.name}</h3>
+                                                <p class="text-xs text-gray-400 line-clamp-1 mt-1">${item.desc}</p>
+                                                <p class="text-red-600 font-black text-xl mt-2">$${item.price}</p>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </section>
+                        `).join('')}
+                    </div>
+
+                    <!-- Floating Cart Bar -->
+                    ${renderCartBar()}
+                    
+                    <!-- Detail Modal (單品詳情與備註) -->
+                    ${state.activeItem ? renderDetailModal() : ''}
+                    
+                    <!-- Checkout Modal (結帳方式) -->
+                    ${state.showCheckout ? renderCheckoutModal() : ''}
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function renderCartBar() {
+            const total = state.cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            if (state.cart.length === 0) return '';
+            return `
+                <div class="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-white via-white/80 z-40">
+                    <button onclick="state.showCheckout = true; render()" class="w-full max-w-md mx-auto bg-slate-900 text-white h-18 py-5 rounded-3xl shadow-2xl flex items-center justify-between px-8 font-black text-lg ring-4 ring-white animate-slide-up">
+                        <div class="flex items-center">
+                            <i data-lucide="shopping-cart" class="mr-3"></i>
+                            <span>去結帳</span>
+                        </div>
+                        <span>$${total}</span>
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderDetailModal() {
+            const item = state.activeItem;
+            return `
+                <div class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm">
+                    <div class="bg-white w-full max-w-md rounded-t-[3rem] p-8 animate-in shadow-2xl overflow-y-auto max-h-[90vh]">
+                        <div class="flex justify-end mb-4">
+                            <button onclick="state.activeItem = null; render()" class="p-3 bg-gray-100 rounded-2xl hover:bg-red-50 text-gray-400 hover:text-red-600"><i data-lucide="x"></i></button>
+                        </div>
+                        <img src="${item.image}" class="w-full h-56 object-cover rounded-[2.5rem] mb-6 shadow-xl">
+                        <div class="flex justify-between items-center mb-2">
+                            <h2 class="text-2xl font-black text-gray-800">${item.name}</h2>
+                            <span class="text-2xl font-black text-red-600">$${item.price}</span>
+                        </div>
+                        <p class="text-gray-500 text-sm mb-8 leading-relaxed">${item.desc}</p>
+                        
+                        <div class="bg-gray-50 p-6 rounded-3xl mb-8">
+                            <label class="block font-black mb-3 text-xs text-gray-400 uppercase tracking-tighter">餐點備註需求</label>
+                            <textarea id="noteText" placeholder="例如：去冰、不加洋蔥、蛋要全熟..." class="w-full bg-white border-0 rounded-2xl p-4 h-24 focus:ring-2 focus:ring-red-600 outline-none text-sm shadow-inner"></textarea>
+                        </div>
+
+                        <div class="flex space-x-4">
+                            <div class="flex items-center bg-gray-100 rounded-2xl px-2 py-2">
+                                <button onclick="changeModalQty(-1)" class="w-12 h-12 bg-white rounded-xl shadow-sm flex items-center justify-center font-black text-xl text-gray-600">-</button>
+                                <span class="w-12 text-center font-black text-xl" id="modalQty">1</span>
+                                <button onclick="changeModalQty(1)" class="w-12 h-12 bg-white rounded-xl shadow-sm flex items-center justify-center font-black text-xl text-gray-600">+</button>
+                            </div>
+                            <button onclick="addToCart()" class="flex-1 bg-red-700 text-white font-black rounded-2xl text-lg shadow-lg active:scale-95 transition-transform">加入購物車</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCheckoutModal() {
+            const total = state.cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center bg-red-700 p-8">
+                    <div class="w-full max-w-sm text-white text-center">
+                        <div class="bg-white/10 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-8"><i data-lucide="credit-card" size="40"></i></div>
+                        <h2 class="text-3xl font-black mb-2">請選擇支付方式</h2>
+                        <p class="mb-12 text-red-200 font-medium">桌號：${state.tableNumber} | 總金額：$${total}</p>
+                        
+                        <div class="space-y-4">
+                            <button onclick="handlePay('現金支付')" class="w-full py-6 bg-white text-red-700 rounded-3xl font-black text-xl shadow-2xl active:scale-95 transition-transform">現金支付</button>
+                            <button onclick="handlePay('線上支付')" class="w-full py-6 border-2 border-white/40 text-white rounded-3xl font-black text-xl hover:bg-white/10 active:scale-95 transition-transform">線上支付 (多元金流)</button>
+                            <button onclick="state.showCheckout = false; render()" class="block w-full text-red-100 font-bold text-sm mt-8 underline opacity-60">返回修改點餐</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 功能邏輯 ---
+        function openItem(id) {
+            const item = MENU_DATA.find(i => i.id === id);
+            state.activeItem = { ...item, qty: 1 };
+            render();
+        }
+
+        function changeModalQty(delta) {
+            const el = document.getElementById('modalQty');
+            let q = parseInt(el.innerText) + delta;
+            if (q < 1) q = 1;
+            el.innerText = q;
+            state.activeItem.qty = q;
+        }
+
+        function addToCart() {
+            const note = document.getElementById('noteText').value;
+            state.cart.push({
+                ...state.activeItem,
+                note: note
+            });
+            state.activeItem = null;
+            render();
+        }
+
+        function handlePay(method) {
+            const total = state.cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+
+            // 儲存訂單到 LocalStorage 給商家管理後台
+            const newOrder = {
+                id: Date.now(),
+                shop: SHOP_NAME,
+                shopId: SHOP_ID,
+                table: state.tableNumber,
+                items: state.cart,
+                total: total,
+                method: method,
+                time: new Date().toLocaleTimeString(),
+                timestamp: Date.now()
+            };
+            
+            const currentOrders = JSON.parse(localStorage.getItem('all_shop_orders') || '[]');
+            currentOrders.unshift(newOrder);
+            localStorage.setItem('all_shop_orders', JSON.stringify(currentOrders));
+
+            // 結帳後頁面引導
+            if (method === '現金支付') {
+                document.body.innerHTML = `
+                    <div class="flex flex-col items-center justify-center min-h-screen p-10 text-center bg-white animate-in">
+                        <div class="w-24 h-24 bg-red-50 text-red-600 rounded-[2.5rem] flex items-center justify-center mb-10 shadow-inner ring-8 ring-red-50/50"><i data-lucide="info" size="48"></i></div>
+                        <h1 class="text-3xl font-black text-gray-800 mb-6 tracking-tight">請至櫃檯結帳</h1>
+                        <div class="bg-gray-50 p-6 rounded-3xl mb-12 w-full max-w-xs">
+                            <p class="text-xs font-bold text-gray-400 uppercase mb-2">桌號資訊</p>
+                            <p class="text-2xl font-black text-red-700">${state.tableNumber}</p>
+                            <p class="text-[10px] text-gray-400 mt-4 leading-relaxed">您的訂單編號：#${newOrder.id.toString().slice(-6)}<br>廚房已收到您的點餐訊息</p>
+                        </div>
+                        <button onclick="location.reload()" class="bg-red-700 text-white px-12 py-5 rounded-3xl font-black text-lg shadow-xl hover:bg-red-800">好的，我知道了</button>
+                    </div>
+                `;
+                lucide.createIcons();
+            } else {
+                alert('即時線上支付跳轉中... (模擬環境)');
+                location.reload();
+            }
+        }
+
+        window.onload = render;
+    </script>
+</body>
+</html>
